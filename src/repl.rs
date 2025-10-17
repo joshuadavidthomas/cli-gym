@@ -1,65 +1,97 @@
+use crate::commands::Command;
 use crate::tool::Tool;
-use crate::tool::{Ripgrep, ensure_rg_on_path};
-use anyhow::{Result, anyhow};
-use rustyline::{DefaultEditor, error::ReadlineError};
-use std::{
-    env,
-    path::{Path, PathBuf},
+use anyhow::Result;
+use owo_colors::OwoColorize;
+use rustyline::{
+    Context, Editor, Helper,
+    completion::{Completer, Pair},
+    error::ReadlineError,
+    highlight::Highlighter,
+    hint::Hinter,
+    history::DefaultHistory,
+    validate::Validator,
 };
+use std::{env, path::PathBuf, time::Instant};
+
+struct ReplHelper;
+
+impl Completer for ReplHelper {
+    type Candidate = Pair;
+
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        _ctx: &Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Self::Candidate>)> {
+        if line.starts_with(':') {
+            let input = &line[..pos];
+            let matches: Vec<Pair> = Command::all_names()
+                .iter()
+                .map(|name| format!(":{name}"))
+                .filter(|cmd| cmd.starts_with(input))
+                .map(|cmd| Pair {
+                    display: cmd.clone(),
+                    replacement: cmd,
+                })
+                .collect();
+            Ok((0, matches))
+        } else {
+            Ok((0, vec![]))
+        }
+    }
+}
+
+impl Hinter for ReplHelper {
+    type Hint = String;
+}
+
+impl Highlighter for ReplHelper {}
+
+impl Validator for ReplHelper {}
+
+impl Helper for ReplHelper {}
 
 pub struct Repl {
-    cwd: PathBuf,
-    last_line: Option<String>,
-    last_ms: Option<u128>,
-    tool_name: &'static str, // "rg" today; replaceable later
+    pub(crate) cwd: PathBuf,
+    pub(crate) last_line: Option<String>,
+    pub(crate) last_ms: Option<u128>,
+    tool: Box<dyn Tool>,
 }
 
 impl Repl {
-    pub fn new() -> Result<Self> {
+    pub fn new(tool: Box<dyn Tool>) -> Result<Self> {
         let cwd = env::current_dir()?;
         Ok(Self {
             cwd,
             last_line: None,
             last_ms: None,
-            tool_name: "rg",
+            tool,
         })
     }
 
     fn prompt(&self) -> String {
-        format!("{}> ", self.tool_name) // e.g., "rg> "
-    }
-
-    fn help_text() -> &'static str {
-        r#":help               show this help
-:pwd                print working directory
-:cd <path>          change directory
-:last               show last args
-:time               show last run time
-:quit / :q / :exit  leave the REPL
-
-Everything else is passed as args to `rg`.
-Example:
-  -n TODO src
-  -S "foo|bar" -g '*.rs' -n
-"#
+        format!("{}> ", self.tool.name().cyan())
     }
 
     pub fn run(&mut self) -> Result<()> {
-        // Ensure rg exists
-        let where_rg = ensure_rg_on_path();
-        if let Ok(path) = &where_rg {
-            println!("using ripgrep at: {}", path);
-        } else if let Err(e) = where_rg {
+        let tool_path = self.tool.ensure_on_path();
+        if let Ok(path) = &tool_path {
+            println!("using {} at: {}", self.tool.name(), path);
+        } else if let Err(e) = tool_path {
             eprintln!("{e:#}");
         }
 
-        let mut rl = DefaultEditor::new()?;
-        let hist_path = history_path();
+        let mut rl = Editor::<ReplHelper, DefaultHistory>::with_history(
+            rustyline::Config::default(),
+            DefaultHistory::new(),
+        )?;
+        rl.set_helper(Some(ReplHelper));
+        let hist_path = history_path(self.tool.name());
         let _ = rl.load_history(&hist_path);
 
-        let rg = Ripgrep; // concrete tool
-
-        println!("ripgrep REPL. type :help for commands.");
+        println!("{} REPL. type :help for commands.", self.tool.name());
+        let mut last_ctrl_c: Option<Instant> = None;
         loop {
             match rl.readline(&self.prompt()) {
                 Ok(line) => {
@@ -76,18 +108,29 @@ Example:
                         continue;
                     }
 
-                    // run as rg args
-                    match rg.run(&self.cwd, input) {
+                    match self.tool.run(&self.cwd, input) {
                         Ok(res) => {
                             self.last_line = Some(input.to_string());
                             self.last_ms = Some(res.duration_ms);
-                            println!("⏱️  {} ms  (exit {})", res.duration_ms, res.exit_code);
+                            println!(
+                                "⏱️  {} {}  (exit {})",
+                                res.duration_ms.to_string().yellow(),
+                                "ms".bright_black(),
+                                res.exit_code
+                            );
                         }
-                        Err(e) => eprintln!("run error: {e:#}"),
+                        Err(e) => eprintln!("{}: {e:#}", "run error".red()),
                     }
                 }
                 Err(ReadlineError::Interrupted) => {
-                    println!("(Ctrl-C)");
+                    if let Some(last_time) = last_ctrl_c
+                        && last_time.elapsed().as_secs() < 1
+                    {
+                        println!("bye");
+                        break;
+                    }
+                    println!("Ctrl-C again to exit");
+                    last_ctrl_c = Some(Instant::now());
                 }
                 Err(ReadlineError::Eof) => {
                     println!("bye");
@@ -105,53 +148,14 @@ Example:
     }
 
     fn handle_cmd(&mut self, input: &str) -> Result<()> {
-        let parts: Vec<&str> = input[1..].trim().split_whitespace().collect();
-        let Some(cmd) = parts.first().cloned() else {
-            return Ok(());
-        };
-        match cmd {
-            "help" => println!("{}", Self::help_text()),
-            "pwd" => println!("{}", self.cwd.display()),
-            "cd" => {
-                let Some(arg) = parts.get(1) else {
-                    return Err(anyhow!("usage: :cd <path>"));
-                };
-                let p = Path::new(arg);
-                let new = if p.is_absolute() {
-                    p.to_path_buf()
-                } else {
-                    self.cwd.join(p)
-                };
-                if new.is_dir() {
-                    self.cwd = new.canonicalize()?;
-                    println!("cwd: {}", self.cwd.display());
-                } else {
-                    return Err(anyhow!("no such directory: {}", new.display()));
-                }
-            }
-            "last" => {
-                if let Some(s) = &self.last_line {
-                    println!("{s}");
-                } else {
-                    println!("(none)");
-                }
-            }
-            "time" => {
-                if let Some(ms) = self.last_ms {
-                    println!("{ms} ms");
-                } else {
-                    println!("(none)");
-                }
-            }
-            "quit" | "q" | "exit" => std::process::exit(0),
-            other => println!("unknown cmd :{other} (see :help)"),
-        }
-        Ok(())
+        let cmd_input = &input[1..];
+        let cmd = Command::parse(cmd_input, self)?;
+        cmd.execute(self)
     }
 }
 
-fn history_path() -> PathBuf {
+fn history_path(tool_name: &str) -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("rg_repl_history.txt")
+        .join(format!("{tool_name}_repl_history.txt"))
 }

@@ -35,9 +35,3 @@ impl Tool for Ripgrep {
         })
     }
 }
-
-/// Optional helper: verify rg is available and return its path or a friendly error.
-pub fn ensure_rg_on_path() -> Result<String> {
-    let p = which::which("rg").context("ripgrep (`rg`) not found on PATH")?;
-    Ok(p.to_string_lossy().to_string())
-}
