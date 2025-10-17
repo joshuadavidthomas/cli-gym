@@ -1,6 +1,5 @@
 use anyhow::{Result, anyhow};
 use owo_colors::OwoColorize;
-use std::path::PathBuf;
 
 use crate::repl::Repl;
 
@@ -13,7 +12,6 @@ pub struct CommandMeta {
 pub enum Command {
     Help,
     Pwd,
-    Cd { path: PathBuf },
     Last,
     Time,
     Quit,
@@ -30,11 +28,6 @@ impl Command {
             name: "pwd",
             aliases: &[],
             help: "print working directory",
-        },
-        CommandMeta {
-            name: "cd",
-            aliases: &[],
-            help: "change directory",
         },
         CommandMeta {
             name: "last",
@@ -62,7 +55,7 @@ impl Command {
         names
     }
 
-    pub fn parse(input: &str, repl: &Repl) -> Result<Self> {
+    pub fn parse(input: &str) -> Result<Self> {
         let parts: Vec<&str> = input.split_whitespace().collect();
         let Some(cmd_name) = parts.first() else {
             return Err(anyhow!("empty command"));
@@ -79,18 +72,6 @@ impl Command {
         match meta.name {
             "help" => Ok(Self::Help),
             "pwd" => Ok(Self::Pwd),
-            "cd" => {
-                let Some(arg) = parts.get(1) else {
-                    return Err(anyhow!("usage: :cd <path>"));
-                };
-                let p = std::path::Path::new(arg);
-                let path = if p.is_absolute() {
-                    p.to_path_buf()
-                } else {
-                    repl.cwd.join(p)
-                };
-                Ok(Self::Cd { path })
-            }
             "last" => Ok(Self::Last),
             "time" => Ok(Self::Time),
             "quit" => Ok(Self::Quit),
@@ -98,25 +79,13 @@ impl Command {
         }
     }
 
-    pub fn execute(self, repl: &mut Repl) -> Result<()> {
+    pub fn execute(self, repl: &Repl) -> Result<()> {
         match self {
             Self::Help => {
                 println!("{}", help_text());
             }
             Self::Pwd => {
                 println!("{}", repl.cwd.display().to_string().blue());
-            }
-            Self::Cd { path } => {
-                if path.is_dir() {
-                    repl.cwd = path.canonicalize()?;
-                    println!(
-                        "{} {}",
-                        "cwd:".green(),
-                        repl.cwd.display().to_string().blue()
-                    );
-                } else {
-                    return Err(anyhow!("no such directory: {}", path.display()));
-                }
             }
             Self::Last => {
                 if let Some(s) = &repl.last_line {

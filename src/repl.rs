@@ -13,45 +13,6 @@ use rustyline::{
 };
 use std::{env, path::PathBuf, time::Instant};
 
-struct ReplHelper;
-
-impl Completer for ReplHelper {
-    type Candidate = Pair;
-
-    fn complete(
-        &self,
-        line: &str,
-        pos: usize,
-        _ctx: &Context<'_>,
-    ) -> rustyline::Result<(usize, Vec<Self::Candidate>)> {
-        if line.starts_with(':') {
-            let input = &line[..pos];
-            let matches: Vec<Pair> = Command::all_names()
-                .iter()
-                .map(|name| format!(":{name}"))
-                .filter(|cmd| cmd.starts_with(input))
-                .map(|cmd| Pair {
-                    display: cmd.clone(),
-                    replacement: cmd,
-                })
-                .collect();
-            Ok((0, matches))
-        } else {
-            Ok((0, vec![]))
-        }
-    }
-}
-
-impl Hinter for ReplHelper {
-    type Hint = String;
-}
-
-impl Highlighter for ReplHelper {}
-
-impl Validator for ReplHelper {}
-
-impl Helper for ReplHelper {}
-
 pub struct Repl {
     pub(crate) cwd: PathBuf,
     pub(crate) last_line: Option<String>,
@@ -87,7 +48,9 @@ impl Repl {
             DefaultHistory::new(),
         )?;
         rl.set_helper(Some(ReplHelper));
-        let hist_path = history_path(self.tool.name());
+        let hist_path = dirs::data_local_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(format!("{}_repl_history.txt", self.tool.name()));
         let _ = rl.load_history(&hist_path);
 
         println!("{} REPL. type :help for commands.", self.tool.name());
@@ -133,7 +96,7 @@ impl Repl {
                     last_ctrl_c = Some(Instant::now());
                 }
                 Err(ReadlineError::Eof) => {
-                    println!("bye");
+                    println!("bye!");
                     break;
                 }
                 Err(err) => {
@@ -149,13 +112,46 @@ impl Repl {
 
     fn handle_cmd(&mut self, input: &str) -> Result<()> {
         let cmd_input = &input[1..];
-        let cmd = Command::parse(cmd_input, self)?;
+        let cmd = Command::parse(cmd_input)?;
         cmd.execute(self)
     }
 }
 
-fn history_path(tool_name: &str) -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(format!("{tool_name}_repl_history.txt"))
+struct ReplHelper;
+
+impl Completer for ReplHelper {
+    type Candidate = Pair;
+
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        _ctx: &Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Self::Candidate>)> {
+        if line.starts_with(':') {
+            let input = &line[..pos];
+            let matches: Vec<Pair> = Command::all_names()
+                .iter()
+                .map(|name| format!(":{name}"))
+                .filter(|cmd| cmd.starts_with(input))
+                .map(|cmd| Pair {
+                    display: cmd.clone(),
+                    replacement: cmd,
+                })
+                .collect();
+            Ok((0, matches))
+        } else {
+            Ok((0, vec![]))
+        }
+    }
 }
+
+impl Hinter for ReplHelper {
+    type Hint = String;
+}
+
+impl Highlighter for ReplHelper {}
+
+impl Validator for ReplHelper {}
+
+impl Helper for ReplHelper {}
