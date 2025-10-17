@@ -17,6 +17,10 @@ impl Tool for Ripgrep {
         "rg"
     }
 
+    fn description(&self) -> &'static str {
+        "ripgrep"
+    }
+
     fn run(&self, cwd: &Path, args_line: &str) -> Result<RunResult> {
         // User types just the args (e.g., `-n TODO src`)
         let args = shlex::split(args_line).ok_or_else(|| anyhow!("failed to parse args"))?;

@@ -8,6 +8,7 @@ pub use ripgrep::Ripgrep;
 
 pub trait Tool {
     fn name(&self) -> &'static str;
+    fn description(&self) -> &'static str;
     fn run(&self, cwd: &Path, args_line: &str) -> Result<RunResult>;
 
     fn ensure_on_path(&self) -> Result<String> {

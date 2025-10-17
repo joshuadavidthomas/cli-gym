@@ -6,6 +6,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use clap::Parser;
 use tool::Ripgrep;
+use tool::Tool;
 
 #[derive(Parser)]
 #[command(name = "cli-gym")]
@@ -20,24 +21,34 @@ struct Cli {
     list_tools: bool,
 }
 
+fn get_all_tools() -> Vec<Box<dyn Tool>> {
+    vec![
+        Box::new(Ripgrep),
+    ]
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
-    if cli.list_tools {
-        println!("Available tools:");
-        println!("  rg    - ripgrep (recursive grep)");
-        return Ok(());
-    }
-
-    let tool = match cli.tool.as_str() {
-        "rg" => Box::new(Ripgrep) as Box<dyn tool::Tool>,
-        other => {
-            return Err(anyhow!(
-                "Unknown tool: {other}\nRun 'cli-gym --list-tools' to see available tools"
-            ));
+    match cli {
+        Cli {
+            list_tools: true, ..
+        } => {
+            println!("Available tools:");
+            for tool in get_all_tools() {
+                println!("  {:<4} - {}", tool.name(), tool.description());
+            }
+            Ok(())
         }
-    };
-
-    let mut repl = repl::Repl::new(tool)?;
-    repl.run()
+        Cli { tool, .. } => {
+            let tool = get_all_tools()
+                .into_iter()
+                .find(|t| t.name() == tool)
+                .ok_or_else(|| anyhow!(
+                    "Unknown tool: {tool}\nRun 'cli-gym --list-tools' to see available tools"
+                ))?;
+            let mut repl = repl::Repl::new(tool)?;
+            repl.run()
+        }
+    }
 }
