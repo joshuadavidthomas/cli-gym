@@ -1,0 +1,11 @@
+[package]
+name = "cli-gym"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+rustyline = "17"
+shlex = "1"
+which = "8"
