@@ -2,7 +2,8 @@ mod commands;
 mod repl;
 mod tool;
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
+use anyhow::anyhow;
 use clap::Parser;
 use tool::Ripgrep;
 

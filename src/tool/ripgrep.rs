@@ -1,10 +1,14 @@
-use super::{RunResult, Tool};
-use anyhow::{Context, Result, anyhow};
-use std::{
-    path::Path,
-    process::{Command, Stdio},
-    time::Instant,
-};
+use std::path::Path;
+use std::process::Command;
+use std::process::Stdio;
+use std::time::Instant;
+
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::anyhow;
+
+use super::RunResult;
+use super::Tool;
 
 pub struct Ripgrep;
 

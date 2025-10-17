@@ -1,10 +1,10 @@
 mod ripgrep;
 
-pub use ripgrep::Ripgrep;
+use std::path::Path;
 
 use anyhow::Context;
 use anyhow::Result;
-use std::path::Path;
+pub use ripgrep::Ripgrep;
 
 pub trait Tool {
     fn name(&self) -> &'static str;

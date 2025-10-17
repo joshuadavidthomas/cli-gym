@@ -1,4 +1,5 @@
-use anyhow::{Result, anyhow};
+use anyhow::Result;
+use anyhow::anyhow;
 use owo_colors::OwoColorize;
 
 use crate::repl::Repl;

@@ -1,17 +1,22 @@
-use crate::commands::Command;
-use crate::tool::Tool;
+use std::env;
+use std::path::PathBuf;
+use std::time::Instant;
+
 use anyhow::Result;
 use owo_colors::OwoColorize;
-use rustyline::{
-    Context, Editor, Helper,
-    completion::{Completer, Pair},
-    error::ReadlineError,
-    highlight::Highlighter,
-    hint::Hinter,
-    history::DefaultHistory,
-    validate::Validator,
-};
-use std::{env, path::PathBuf, time::Instant};
+use rustyline::Context;
+use rustyline::Editor;
+use rustyline::Helper;
+use rustyline::completion::Completer;
+use rustyline::completion::Pair;
+use rustyline::error::ReadlineError;
+use rustyline::highlight::Highlighter;
+use rustyline::hint::Hinter;
+use rustyline::history::DefaultHistory;
+use rustyline::validate::Validator;
+
+use crate::commands::Command;
+use crate::tool::Tool;
 
 pub struct Repl {
     pub(crate) cwd: PathBuf,
